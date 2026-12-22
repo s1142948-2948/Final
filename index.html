@@ -1,161 +1,27 @@
-<!doctype html>
-<html lang="zh-Hant">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>智慧文件掃描系統</title>
-<style>
-:root{--bg:#fff;--card:#fff;--ink:#172238;--sub:#55627d;--blue:#1e3a70;--deep:#1e3a70;--line:#d6deee;color-scheme:light}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,"Noto Sans TC",sans-serif}
-header{background:var(--blue);color:#fff;padding:32px 16px 56px;text-align:center}
-h1{margin:0;font-size:1.9rem;letter-spacing:.06em}header p{margin:4px 0 0}
-main{max-width:860px;margin:-32px auto 32px;padding:0 16px}
-section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
-h2{margin:0 0 12px;font-size:1.1rem;color:var(--deep)}
-#status{background:var(--card);border:2px solid var(--blue);border-radius:99px;padding:8px 20px;text-align:center}
-.drop{display:block;border:2px dashed var(--blue);border-radius:12px;padding:24px;text-align:center;background:var(--bg)}
-.drop input{max-width:100%;margin-top:8px}
-.drop.over{border-style:solid}
-canvas,img{max-width:100%;height:auto;display:block;margin:12px auto;border-radius:6px}
-canvas{touch-action:none;cursor:crosshair}
-.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px}
-.opts label{display:flex;flex-direction:column;color:var(--sub)}
-.checks label{display:inline-block;margin-right:20px}
-input,select,button{font:inherit;accent-color:var(--deep)}
-select,input[type=number]{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
-button,.btn{display:inline-block;margin:4px 4px 4px 0;padding:10px 24px;border:0;border-radius:99px;background:var(--blue);color:#fff;font-weight:600;cursor:pointer;text-decoration:none}
-button:hover:enabled,.btn:hover{filter:brightness(1.25)}
-:focus-visible{outline:3px solid #5b8def;outline-offset:2px}
-button:disabled{opacity:.45;cursor:default}
-#go{width:100%;margin-top:16px}
-summary{cursor:pointer;color:var(--deep);margin-top:8px}
-table{width:100%;border-collapse:collapse;font-size:.9rem;margin-bottom:16px}
-th,td{border:1px solid var(--line);padding:6px 8px;text-align:left}
-th{background:var(--blue);color:#fff}
-</style>
-</head>
-<body>
-<header><h1>智慧文件掃描系統</h1><p>把手機拍的文件變成乾淨的掃描檔，照片只在你的瀏覽器裡處理</p></header>
-<main>
-<p id="status" role="status">正在載入 Python 與 OpenCV…</p>
-<section>
-  <h2>1. 選照片、確認角點</h2>
-  <label class="drop" id="drop">選擇檔案，或把照片拖到這裡<br><input type="file" id="file" accept="image/*" disabled></label>
-  <canvas id="cv" width="0" height="0"></canvas>
-</section>
-<section>
-  <h2>2. 調整設定</h2>
-  <p>推薦設定：</p>
-  <table><tr><th>文件類型</th><th>模式</th><th>二值化</th><th>字體粗細</th></tr>
-  <tr><td>講義、公文、小字中文</td><td>灰階</td><td>不用調</td><td>不用調</td></tr>
-  <tr><td>白紙黑字、想列印或存小檔</td><td>黑白</td><td>adaptive</td><td>10</td></tr>
-  <tr><td>光線均勻、字大且清楚</td><td>黑白</td><td>otsu</td><td>不用調</td></tr>
-  <tr><td>手寫筆記、淡色字</td><td>黑白</td><td>adaptive</td><td>6</td></tr>
-  <tr><td>背景髒、紙張有紋路</td><td>黑白</td><td>adaptive</td><td>15</td></tr>
-  <tr><td>彩色圖表、照片、紅色印章</td><td>彩色</td><td>不用調</td><td>不用調</td></tr>
-  </table>
-  <div class="opts"><label>模式 <select id="mode"><option value="gray">灰階</option><option value="bw">黑白</option><option value="color">彩色</option></select></label>
-  <label>二值化 <select id="threshold"><option>adaptive</option><option>otsu</option><option>global</option></select></label>
-  <label>旋轉 <select id="rotate"><option>0</option><option>90</option><option>180</option><option>270</option></select></label>
-  <label>字體粗細（越小越粗） <input type="number" id="C" value="10" min="1" max="40"></label></div>
-  <div><button id="go" disabled>開始掃描</button></div>
-</section>
-<section id="result" hidden>
-  <h2>3. 掃描結果</h2>
-  <p id="info"></p>
-  <img id="out" alt="掃描結果">
-  <p><a id="dl" class="btn">下載掃描檔</a></p>
-  <button id="add">加入 PDF</button> <button id="pdf" disabled>下載 PDF</button>
-  <details><summary>處理步驟總覽</summary><img id="steps" alt="各步驟影像"></details>
-</section>
-</main>
-<script>
-const $ = id => document.getElementById(id), w = new Worker("worker.js"), wait = {};
-let n = 0, src, pts, moved, drag = -1;
-w.onmessage = ({data}) => { const p = wait[data.id]; data.error ? p[1](new Error(data.error)) : p[0](data.out); };
-w.onerror = () => $("status").textContent = "載入失敗，請檢查網路後重新整理。";
-const call = (cmd, a = {}) => new Promise((ok, no) => { wait[++n] = [ok, no]; w.postMessage({id: n, cmd, ...a}); });
-async function run(text, fn) {
-  $("status").textContent = text;
-  $("go").disabled = $("file").disabled = true;
-  try { await fn(); $("status").textContent = "完成"; }
-  catch (e) { $("status").textContent = "發生錯誤：" + e.message; }
-  $("file").disabled = false; $("go").disabled = !pts;
-}
-run("第一次載入需要一些時間…", () => call("init"));
-
-const cv = $("cv"), g = cv.getContext("2d");
-const angle = p => { const cx = pts.reduce((s,q)=>s+q[0],0)/4, cy = pts.reduce((s,q)=>s+q[1],0)/4; return Math.atan2(p[1]-cy, p[0]-cx); };
-function convex() {
-  const s = pts.map((a,i) => { const b = pts[(i+1)%4], c = pts[(i+2)%4]; return Math.sign((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0])); });
-  return s.every(v => v === s[0] && v);
-}
-function draw() {
-  g.drawImage(src, 0, 0);
-  const u = src.width / 100, color = convex() ? "#00b377" : "#e0362c";
-  g.strokeStyle = g.fillStyle = color; g.lineWidth = u/2;
-  g.beginPath(); pts.forEach(p => g.lineTo(...p)); g.closePath(); g.stroke();
-  pts.forEach(p => { g.beginPath(); g.arc(...p, u*1.5, 0, 7); g.fill(); });
-  if (drag >= 0) {
-    const [x,y] = pts[drag], r = u*5, s = u*30, ox = x > src.width/2 ? 0 : src.width - s;
-    g.drawImage(src, x-r, y-r, 2*r, 2*r, ox, 0, s, s);
-    g.lineWidth = u/5; g.strokeRect(ox, 0, s, s);
-    g.beginPath(); g.moveTo(ox+s/2,0); g.lineTo(ox+s/2,s); g.moveTo(ox,s/2); g.lineTo(ox+s,s/2); g.stroke();
+const BASE = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/";
+importScripts(BASE + "pyodide.js");
+let py, bridge;
+const ready = (async () => {
+  py = await loadPyodide({ indexURL: BASE });
+  await py.loadPackage(["numpy", "opencv-python"]);
+  for (const f of ["scanner.py", "web_bridge.py"]) {
+    const r = await fetch(f, { cache: "no-store" });
+    if (!r.ok) throw new Error("找不到 " + f);
+    py.FS.writeFile(f, await r.text());
   }
-}
-const pos = e => { const b = cv.getBoundingClientRect(); return [Math.max(0, Math.min(cv.width-1, (e.clientX-b.left)*cv.width/b.width)), Math.max(0, Math.min(cv.height-1, (e.clientY-b.top)*cv.height/b.height))]; };
-cv.onpointerdown = e => {
-  if (!pts) return;
-  const p = pos(e), d = pts.map(q => Math.hypot(q[0]-p[0], q[1]-p[1]));
-  const i = d.indexOf(Math.min(...d));
-  if (d[i] < cv.width*.08) { drag = i; cv.setPointerCapture(e.pointerId); draw(); }
-};
-cv.onpointermove = e => { if (drag >= 0) { pts[drag] = pos(e); moved = true; draw(); } };
-cv.onpointerup = cv.onpointercancel = () => {
-  if (drag < 0) return;
-  drag = -1; const sorted = pts.map(p => [angle(p), p]).sort((a,b) => a[0]-b[0]).map(a => a[1]); pts = sorted;
-  draw(); $("go").disabled = !convex();
-};
+  bridge = py.pyimport("web_bridge");
+})();
+const js = v => v && v.toJs ? v.toJs({ dict_converter: Object.fromEntries }) : v;
 
-$("file").onchange = () => run("偵測紙張角點…", async () => {
-  const f = $("file").files[0]; if (!f) return;
-  pts = null; $("result").hidden = true;
-  const bm = await createImageBitmap(f, {imageOrientation: "from-image"});
-  const k = Math.min(1, 3200 / Math.max(bm.width, bm.height));
-  src = document.createElement("canvas");
-  src.width = cv.width = Math.round(bm.width*k); src.height = cv.height = Math.round(bm.height*k);
-  const sg = src.getContext("2d"); sg.drawImage(bm, 0, 0, src.width, src.height);
-  const found = await call("detect", {rgba: sg.getImageData(0,0,src.width,src.height).data, w: src.width, h: src.height});
-  const W = src.width, H = src.height;
-  pts = found || [[W*.1,H*.1],[W*.9,H*.1],[W*.9,H*.9],[W*.1,H*.9]];
-  moved = false; draw();
-  if (!found) alert("偵測不到紙張，請拖曳四個角點到紙角。");
-});
-
-const drop = $("drop");
-drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
-drop.ondragleave = () => drop.classList.remove("over");
-drop.ondrop = e => {
-  e.preventDefault(); drop.classList.remove("over");
-  if ($("file").disabled || !e.dataTransfer.files.length) return;
-  $("file").files = e.dataTransfer.files; $("file").onchange();
+onmessage = async ({ data: m }) => {
+  try {
+    await ready;
+    let out;
+    if (m.cmd === "init") out = true;
+    else if (m.cmd === "detect") out = js(bridge.detect(py.toPy(m.rgba), m.w, m.h));
+    else if (m.cmd === "scan") out = js(bridge.scan.callKwargs(py.toPy(m.opts), { corners: m.corners ? py.toPy(m.corners) : undefined }));
+    else if (m.cmd === "add") out = bridge.add_page();
+    else if (m.cmd === "pdf") { await py.loadPackage("pillow"); out = js(bridge.pdf()); }
+    postMessage({ id: m.id, out });
+  } catch (e) { postMessage({ id: m.id, error: String(e.message || e) }); }
 };
-const url = (bytes, type) => URL.createObjectURL(new Blob([bytes], {type}));
-$("go").onclick = () => run("掃描中…", async () => {
-  const opts = {mode: $("mode").value, threshold: $("threshold").value, rotate: +$("rotate").value,
-    adaptive_C: +$("C").value || 10, remove_finger: true, deskew: true, shadow: true, upscale: 2, denoise: false};
-  const [png, steps, info] = await call("scan", {opts, corners: moved ? pts : null});
-  $("out").src = $("dl").href = url(png, "image/png");
-  $("dl").download = "scan.png";
-  $("steps").src = url(steps, "image/png");
-  $("info").textContent = `角點方式：${info.corner_method}，歪斜角度：${info.skew_angle ?? "未校正"}，耗時 ${info.total_ms} ms`;
-  $("add").disabled = false; $("result").hidden = false;
-});
-$("add").onclick = async () => { $("add").disabled = true; const c = await call("add"); $("pdf").disabled = false; $("pdf").textContent = `下載 PDF（${c} 頁）`; };
-$("pdf").onclick = () => run("產生 PDF…", async () => {
-  const a = document.createElement("a"); a.href = url(await call("pdf"), "application/pdf"); a.download = "scan.pdf"; a.click();
-});
-</script>
-</body>
-</html>
