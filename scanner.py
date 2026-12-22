@@ -465,6 +465,28 @@ def remove_shadow(img):
     return cv2.merge(chans), cv2.merge(bgs)
 
 
+def remove_shadow_color(img):
+    """
+    彩色版光照補償：只用白紙（低飽和度、不太暗）的像素估計光照，
+    三個通道乘上同一個增益，大面積色塊（國旗、印章、照片）不會褪色。
+    """
+    h, w = img.shape[:2]
+    f = min(1.0, 500 / max(h, w))
+    small = cv2.resize(img, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
+    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    v = cv2.dilate(hsv[:, :, 2], np.ones((7, 7), np.uint8)).astype(np.float32)   # 蓋掉細字
+    paper = ((hsv[:, :, 1] < 70) & (v > 80)).astype(np.float32)
+    num = cv2.GaussianBlur(v * paper, (0, 0), 25)
+    den = cv2.GaussianBlur(paper, (0, 0), 25)
+    fallback = float(np.percentile(v, 90))
+    light = np.where(den > 0.05, num / np.maximum(den, 1e-6), fallback).astype(np.float32)
+    light = cv2.resize(light, (w, h), interpolation=cv2.INTER_LINEAR)
+    gain = np.clip(245.0 / np.maximum(light, 1), 1.0, 2.0)
+    out = cv2.multiply(img.astype(np.float32), cv2.merge([gain] * 3))
+    bg = np.clip(light, 0, 255).astype(np.uint8)
+    return np.clip(out, 0, 255).astype(np.uint8), bg
+
+
 def gamma_correct(img, gamma):
     """伽瑪矯正（CH05 5-2-2）：γ > 1 變暗。光照補償後紙張 = 255 不受影響，只會讓字更黑。"""
     lut = np.array([((i / 255.0) ** gamma) * 255 for i in range(256)]).clip(0, 255).astype(np.uint8)
@@ -688,10 +710,10 @@ def scan(img, opts=None, corner_editor=None):
         if opts.mode == "color":
             out = page
             if opts.shadow:
-                out, bg = remove_shadow(page)
+                out, bg = remove_shadow_color(page)
                 steps["09_background"] = bg
                 steps["10_shadow_removed"] = out
-            result = unsharp_mask(out, opts.sharpen) if opts.sharpen > 0 else out
+            result = unsharp_mask(out, min(opts.sharpen, 0.4)) if opts.sharpen > 0 else out
         else:
             gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
             norm = gray
