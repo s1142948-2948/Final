@@ -5,44 +5,63 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>智慧文件掃描系統</title>
 <style>
-:root{--bg:#dfe5e2;--ink:#14231f;--paper:#fff;--mark:#007a52;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#131c19;--ink:#e4ece9;--paper:#1f2b27;--mark:#4fd1a0;color-scheme:dark}}
-body{margin:0 auto;max-width:960px;padding:24px 16px;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Noto Sans TC",sans-serif}
-section{background:var(--paper);padding:16px;margin:16px 0}
-canvas,img{max-width:100%;height:auto;display:block;margin:8px auto}
+:root{--bg:#fff;--card:#fff;--ink:#172238;--sub:#55627d;--blue:#1e3a70;--deep:#1e3a70;--line:#d6deee;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,"Noto Sans TC",sans-serif}
+header{background:var(--blue);color:#fff;padding:32px 16px 56px;text-align:center}
+h1{margin:0;font-size:1.9rem;letter-spacing:.06em}header p{margin:4px 0 0}
+main{max-width:860px;margin:-32px auto 32px;padding:0 16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+h2{margin:0 0 12px;font-size:1.1rem;color:var(--deep)}
+#status{background:var(--card);border:2px solid var(--blue);border-radius:99px;padding:8px 20px;text-align:center}
+.drop{display:block;border:2px dashed var(--blue);border-radius:12px;padding:24px;text-align:center;background:var(--bg)}
+.drop input{max-width:100%;margin-top:8px}
+.drop.over{border-style:solid}
+canvas,img{max-width:100%;height:auto;display:block;margin:12px auto;border-radius:6px}
 canvas{touch-action:none;cursor:crosshair}
-label{display:inline-block;margin:4px 16px 4px 0}
-button,select,input,a{font:inherit}
-button{padding:8px 20px;background:var(--mark);color:var(--paper);border:0;cursor:pointer}
-button:disabled{opacity:.4;cursor:default}
-a{color:var(--mark)}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px}
+.opts label{display:flex;flex-direction:column;color:var(--sub)}
+.checks label{display:inline-block;margin-right:20px}
+input,select,button{font:inherit;accent-color:var(--deep)}
+select,input[type=number]{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button,.btn{display:inline-block;margin:4px 4px 4px 0;padding:10px 24px;border:0;border-radius:99px;background:var(--blue);color:#fff;font-weight:600;cursor:pointer;text-decoration:none}
+button:hover:enabled,.btn:hover{filter:brightness(1.25)}
+:focus-visible{outline:3px solid #5b8def;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+#go{width:100%;margin-top:16px}
+summary{cursor:pointer;color:var(--deep);margin-top:8px}
 </style>
 </head>
 <body>
-<h1>智慧文件掃描系統</h1>
-<p>選一張文件照片，確認四個角點，就能得到校正後的掃描檔。照片只在你的瀏覽器裡處理。</p>
+<header><h1>智慧文件掃描系統</h1><p>把手機拍的文件變成乾淨的掃描檔，照片只在你的瀏覽器裡處理</p></header>
+<main>
 <p id="status" role="status">正在載入 Python 與 OpenCV…</p>
 <section>
-  <label>照片 <input type="file" id="file" accept="image/*" disabled></label>
+  <h2>1. 選照片、確認角點</h2>
+  <label class="drop" id="drop">選擇檔案，或把照片拖到這裡<br><input type="file" id="file" accept="image/*" disabled></label>
   <canvas id="cv" width="0" height="0"></canvas>
 </section>
 <section>
-  <label>模式 <select id="mode"><option value="bw">黑白</option><option value="gray">灰階</option><option value="color">彩色</option></select></label>
+  <h2>2. 調整設定</h2>
+  <div class="opts"><label>模式 <select id="mode"><option value="bw">黑白</option><option value="gray">灰階</option><option value="color">彩色</option></select></label>
   <label>二值化 <select id="threshold"><option>adaptive</option><option>otsu</option><option>global</option></select></label>
   <label>旋轉 <select id="rotate"><option>0</option><option>90</option><option>180</option><option>270</option></select></label>
-  <label>筆畫 C <input type="number" id="C" value="10" min="1" max="40"></label>
+  <label>筆畫 C <input type="number" id="C" value="10" min="1" max="40"></label></div>
+  <div class="checks">
   <label><input type="checkbox" id="finger" checked> 去除手指</label>
   <label><input type="checkbox" id="deskew" checked> 歪斜校正</label>
-  <label><input type="checkbox" id="shadow" checked> 光照補償</label>
+  <label><input type="checkbox" id="shadow" checked> 光照補償</label></div>
   <div><button id="go" disabled>開始掃描</button></div>
 </section>
 <section id="result" hidden>
+  <h2>3. 掃描結果</h2>
   <p id="info"></p>
   <img id="out" alt="掃描結果">
-  <p><a id="dl">下載掃描檔</a></p>
+  <p><a id="dl" class="btn">下載掃描檔</a></p>
   <button id="add">加入 PDF</button> <button id="pdf" disabled>下載 PDF</button>
   <details><summary>處理步驟總覽</summary><img id="steps" alt="各步驟影像"></details>
 </section>
+</main>
 <script>
 const $ = id => document.getElementById(id), w = new Worker("worker.js"), wait = {};
 let n = 0, src, pts, moved, drag = -1;
@@ -106,6 +125,14 @@ $("file").onchange = () => run("偵測紙張角點…", async () => {
   if (!found) alert("偵測不到紙張，請拖曳四個角點到紙角。");
 });
 
+const drop = $("drop");
+drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = e => {
+  e.preventDefault(); drop.classList.remove("over");
+  if ($("file").disabled || !e.dataTransfer.files.length) return;
+  $("file").files = e.dataTransfer.files; $("file").onchange();
+};
 const url = (bytes, type) => URL.createObjectURL(new Blob([bytes], {type}));
 $("go").onclick = () => run("掃描中…", async () => {
   const opts = {mode: $("mode").value, threshold: $("threshold").value, rotate: +$("rotate").value,
