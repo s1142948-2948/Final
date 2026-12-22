@@ -30,6 +30,9 @@ button:hover:enabled,.btn:hover{filter:brightness(1.25)}
 button:disabled{opacity:.45;cursor:default}
 #go{width:100%;margin-top:16px}
 summary{cursor:pointer;color:var(--deep);margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:.9rem;margin-bottom:16px}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left}
+th{background:var(--blue);color:#fff}
 </style>
 </head>
 <body>
@@ -43,10 +46,19 @@ summary{cursor:pointer;color:var(--deep);margin-top:8px}
 </section>
 <section>
   <h2>2. 調整設定</h2>
+  <p>推薦設定：</p>
+  <table><tr><th>文件類型</th><th>模式</th><th>二值化</th><th>字體粗細</th></tr>
+  <tr><td>講義、公文、小字中文</td><td>灰階</td><td>不用調</td><td>不用調</td></tr>
+  <tr><td>白紙黑字、想列印或存小檔</td><td>黑白</td><td>adaptive</td><td>10</td></tr>
+  <tr><td>光線均勻、字大且清楚</td><td>黑白</td><td>otsu</td><td>不用調</td></tr>
+  <tr><td>手寫筆記、淡色字</td><td>黑白</td><td>adaptive</td><td>6</td></tr>
+  <tr><td>背景髒、紙張有紋路</td><td>黑白</td><td>adaptive</td><td>15</td></tr>
+  <tr><td>彩色圖表、照片、紅色印章</td><td>彩色</td><td>不用調</td><td>不用調</td></tr>
+  </table>
   <div class="opts"><label>模式 <select id="mode"><option value="gray">灰階</option><option value="bw">黑白</option><option value="color">彩色</option></select></label>
   <label>二值化 <select id="threshold"><option>adaptive</option><option>otsu</option><option>global</option></select></label>
   <label>旋轉 <select id="rotate"><option>0</option><option>90</option><option>180</option><option>270</option></select></label>
-  <label>筆畫 C <input type="number" id="C" value="10" min="1" max="40"></label></div>
+  <label>字體粗細（越小越粗） <input type="number" id="C" value="10" min="1" max="40"></label></div>
   <div><button id="go" disabled>開始掃描</button></div>
 </section>
 <section id="result" hidden>
