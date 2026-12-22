@@ -43,11 +43,12 @@ summary{cursor:pointer;color:var(--deep);margin-top:8px}
 </section>
 <section>
   <h2>2. 調整設定</h2>
-  <div class="opts"><label>模式 <select id="mode"><option value="bw">黑白</option><option value="gray">灰階</option><option value="color">彩色</option></select></label>
+  <div class="opts"><label>模式 <select id="mode"><option value="gray">灰階</option><option value="bw">黑白</option><option value="color">彩色</option></select></label>
   <label>二值化 <select id="threshold"><option>adaptive</option><option>otsu</option><option>global</option></select></label>
   <label>旋轉 <select id="rotate"><option>0</option><option>90</option><option>180</option><option>270</option></select></label>
   <label>筆畫 C <input type="number" id="C" value="10" min="1" max="40"></label></div>
   <div class="checks">
+  <label><input type="checkbox" id="sharp" checked> 文字加強</label>
   <label><input type="checkbox" id="finger" checked> 去除手指</label>
   <label><input type="checkbox" id="deskew" checked> 歪斜校正</label>
   <label><input type="checkbox" id="shadow" checked> 光照補償</label></div>
@@ -114,7 +115,7 @@ $("file").onchange = () => run("偵測紙張角點…", async () => {
   const f = $("file").files[0]; if (!f) return;
   pts = null; $("result").hidden = true;
   const bm = await createImageBitmap(f, {imageOrientation: "from-image"});
-  const k = Math.min(1, 2400 / Math.max(bm.width, bm.height));
+  const k = Math.min(1, 3200 / Math.max(bm.width, bm.height));
   src = document.createElement("canvas");
   src.width = cv.width = Math.round(bm.width*k); src.height = cv.height = Math.round(bm.height*k);
   const sg = src.getContext("2d"); sg.drawImage(bm, 0, 0, src.width, src.height);
@@ -136,7 +137,8 @@ drop.ondrop = e => {
 const url = (bytes, type) => URL.createObjectURL(new Blob([bytes], {type}));
 $("go").onclick = () => run("掃描中…", async () => {
   const opts = {mode: $("mode").value, threshold: $("threshold").value, rotate: +$("rotate").value,
-    adaptive_C: +$("C").value || 10, remove_finger: $("finger").checked, deskew: $("deskew").checked, shadow: $("shadow").checked};
+    adaptive_C: +$("C").value || 10, remove_finger: $("finger").checked, deskew: $("deskew").checked, shadow: $("shadow").checked,
+    upscale: $("sharp").checked ? 2 : 1, denoise: !$("sharp").checked};
   const [png, steps, info] = await call("scan", {opts, corners: moved ? pts : null});
   $("out").src = $("dl").href = url(png, "image/png");
   $("dl").download = "scan.png";
